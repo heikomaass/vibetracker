@@ -1,0 +1,34 @@
+package de.maass.zeiterfassung
+
+import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
+import de.maass.zeiterfassung.data.TimeTrackingRepository
+import de.maass.zeiterfassung.notification.TimerController
+import de.maass.zeiterfassung.notification.TimerNotification
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
+import javax.inject.Inject
+
+@HiltAndroidApp
+class ZeiterfassungApp : Application() {
+
+    @Inject lateinit var repository: TimeTrackingRepository
+    @Inject lateinit var timer: TimerController
+    @Inject lateinit var notification: TimerNotification
+    @Inject lateinit var clock: Clock
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        notification.createChannel()
+        appScope.launch {
+            repository.initializeIfEmpty(LocalDate.now(clock))
+            timer.refreshNotification()
+        }
+    }
+}
