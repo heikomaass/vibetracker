@@ -106,6 +106,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         onExportBackup = { backupLauncher.launch("zeiterfassung_backup_${viewModel.today()}.json") },
         onRestoreBackup = { restoreLauncher.launch(arrayOf("*/*")) },
         snackbar = snackbar,
+        officeSection = { OfficeSection() },
     )
 
     pendingRestore?.let { content ->
@@ -185,6 +186,7 @@ fun SettingsContent(
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
     snackbar: SnackbarHostState,
+    officeSection: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Einstellungen") }) },
@@ -245,6 +247,9 @@ fun SettingsContent(
                     modifier = Modifier.clickable(onClick = onInitialBalance),
                 )
             }
+
+            SectionTitle("Automatische Erfassung (Büro)")
+            officeSection()
 
             SectionTitle("Darstellung")
             SingleChoiceSegmentedButtonRow(

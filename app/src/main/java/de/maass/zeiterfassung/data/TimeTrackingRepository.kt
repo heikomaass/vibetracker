@@ -50,6 +50,11 @@ class TimeTrackingRepository @Inject constructor(private val db: AppDatabase) {
 
     suspend fun runningEntry(): WorkEntry? = entryDao.getRunning()?.toDomain()
 
+    suspend fun entry(id: Long): WorkEntry? = entryDao.getById(id)?.toDomain()
+
+    /** End of the most recently finished entry. */
+    suspend fun lastEnd(): Instant? = entryDao.lastEnd()
+
     /** Starts the timer unless one is already running. Returns the running entry. */
     suspend fun startTimer(now: Instant): WorkEntry = db.withTransaction {
         entryDao.getRunning()?.toDomain() ?: run {

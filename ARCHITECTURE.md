@@ -16,7 +16,7 @@ data/        Repository, Room-Datenbank, DataStore, Datei-Import/-Export
 domain/      Reine Kotlin-Logik: Saldo, Feiertage, Urlaub. Keine Android-Abhängigkeiten.
 ```
 
-`notification/` sitzt neben `ui/` und hält Timer und Benachrichtigung synchron.
+`notification/` sitzt neben `ui/` und hält Timer und Benachrichtigung synchron. `location/` kapselt Google Play Services (Geofence, GPS-Position).
 
 **Grundregel:** Was gerechnet wird, steht in `domain/` und ist mit JVM-Unit-Tests abgedeckt. ViewModels setzen nur Daten und Rechenlogik zusammen und bereiten sie für die Anzeige auf.
 
@@ -30,7 +30,8 @@ domain/      Reine Kotlin-Logik: Saldo, Feiertage, Urlaub. Keine Android-Abhäng
 | DI | Hilt (KSP) |
 | Persistenz | Room (Tracking-Daten), DataStore Preferences (nur Darstellung) |
 | Navigation | Navigation Compose mit String-Routen |
-| Serialisierung | kotlinx.serialization (JSON-Backup) |
+| Serialisierung | kotlinx.serialization (JSON-Backup, Büro-Protokoll) |
+| Standort | Google Play Services Location (Geofencing, Fused Location) |
 | Tests | JUnit 4 (JVM), AndroidX Test (Room, instrumentiert) |
 
 ## Paketstruktur
@@ -47,13 +48,16 @@ de.maass.zeiterfassung
 │   ├── BalanceCalculator.kt   Ist/Soll/Gutschrift/Saldo pro Tag und gesamt
 │   ├── VacationCalculator.kt  Urlaubskonto in Tagen
 │   ├── AbsencePeriods.kt      Abwesenheitstage zu Zeiträumen gruppieren
-│   └── TrackingData.kt        Konsistenter Daten-Snapshot + Überschneidungsprüfung
+│   ├── TrackingData.kt        Konsistenter Daten-Snapshot + Überschneidungsprüfung
+│   └── OfficeRules.kt         Büro-Automatik: Entfernung, Presence, decideAutoAction
 ├── data/
 │   ├── Entities.kt, Daos.kt, AppDatabase.kt, Converters.kt   Room
 │   ├── TimeTrackingRepository.kt   einziger Zugriffspunkt auf die Tracking-Daten
 │   ├── UiPreferences.kt       Theme-Einstellungen (DataStore)
+│   ├── OfficePreferences.kt   Büro-Standort, Radius, Ein/Aus, Ereignis-Protokoll (DataStore)
 │   └── backup/                BackupCodec (JSON), CsvExporter, DataTransfer (Storage Access Framework)
-├── notification/              TimerController, TimerNotification, StopTimerReceiver
+├── notification/              TimerController, TimerNotification, StopTimerReceiver, AutoUndoReceiver
+├── location/                  OfficeGeofence, GeofenceReceiver, AutoTracker, LocationAccess, BootReceiver
 └── ui/
     ├── navigation/            Bottom-Navigation + NavHost
     ├── today/ overview/ day/ absence/ settings/   je Screen + ViewModel
@@ -117,6 +121,31 @@ Room ──Flow──▶ TimeTrackingRepository.data (TrackingData)
 - `ZeiterfassungApp.onCreate` stellt die Benachrichtigung nach einem Neustart wieder her, sobald die App startet.
 - `setRequestPromotedOngoing(true)` fordert unter Android 16 ein „Live Update“ an. Auf dem Emulator wurde die Benachrichtigung trotzdem nicht hervorgehoben, das ist noch offen.
 
+## Automatische Erfassung im Büro
+
+Ohne Büro-WLAN beruht die Erkennung auf GPS. „Gebäudescharf“ (Kantine im Nachbargebäude, 100 m entfernt) wird durch drei Maßnahmen erreicht:
+
+1. **Kleiner Geofence** (`OfficeGeofence`, Standard 50 m, einstellbar 25–150 m) mit den Übergängen `DWELL` (Ankunft nach `ARRIVAL_DWELL` = 2 min) und `EXIT`. Es gibt keinen Initial-Trigger: Wer die Automatik im Büro einschaltet, startet dadurch nicht automatisch.
+2. **Gegenprüfung:** `AutoTracker` holt bei jedem Ereignis eine frische Position mit hoher Genauigkeit (`LocationAccess.currentLocation`, maximal 6 s wegen des Broadcast-Zeitlimits). `classifyPresence` entscheidet zwischen INSIDE, OUTSIDE und UNCERTAIN. Ist die Genauigkeit schlechter als 75 m, gilt UNCERTAIN, und dann zählt das Ereignis selbst.
+3. **Regeln** in `decideAutoAction` (rein, getestet):
+   - Ankunft startet zurückdatiert um die Verweildauer, aber nie vor dem Ende des letzten Eintrags.
+   - Verlassen stoppt zum Zeitpunkt des Ereignisses.
+   - Widerspricht die Position einem **Verlassen**, wird es ignoriert und der Geofence neu registriert (entfernen + hinzufügen). Damit setzt Play Services seinen Innen/Außen-Zustand zurück und erkennt das echte Verlassen später.
+   - Widerspricht die Position einer **Ankunft**, startet eine eigene **Nachprüfung** (`AutoTracker.recheck`, `decideArrivalRecheck`).
+4. **Nachprüfung nach abgelehnter Ankunft:** Der Geofence von Play Services ist unschärfer als der eingestellte Radius. Im Emulator meldete er bei 50 m Radius schon in 60 m Entfernung „angekommen“ (Kantine mit GPS-Abweichung). Danach hält Play einen für „drinnen“ und meldet die echte Rückkehr ins Büro **nicht**. Auch ein Neu-Registrieren mit `INITIAL_TRIGGER_DWELL` löste im Test kein neues Ereignis aus. Deshalb prüft die App selbst:
+   - Sie prüft per `AlarmManager.setAndAllowWhileIdle` (`ArrivalRecheckAlarm`, inexakt) alle `ARRIVAL_RECHECK_INTERVAL` = 2 min, höchstens `ARRIVAL_RECHECK_WINDOW` = 90 min lang.
+   - Gestartet wird erst bei **zwei aufeinanderfolgenden** Messungen im Büro (`RecheckAction.ConfirmInside`), analog zur Verweildauer von Play. Wer nur am Büro vorbeigeht (z. B. Spaziergang nach dem Essen), löst nichts aus. Die Startzeit ist die Mitte zwischen der letzten Messung „draußen“ und der ersten Messung „drin“.
+   - Die Nachprüfung endet bei jedem echten Geofence-Ereignis, einem manuellen Start oder nach Ablauf des Fensters. Der Zustand liegt in `OfficePreferences` (`arrival_watch_until`, `last_outside_check`).
+   - Wiederholte Protokollzeilen werden zusammengefasst (`log(..., replaceIfNewestStartsWith)`).
+
+Weitere Details:
+
+- **Rückgängig:** Die Timer-Benachrichtigung bekommt nach einem Auto-Start „Rückgängig“ (löscht den Eintrag). Nach einem Auto-Stopp erscheint eine eigene Benachrichtigung mit „Rückgängig“ (setzt den Eintrag fort). Beides läuft über `AutoUndoReceiver`, Logik in `TimerController.undoAutoStart/undoAutoStop`.
+- **Neu registrieren:** Geofences überleben weder Neustart noch App-Update. `BootReceiver` (BOOT_COMPLETED, MY_PACKAGE_REPLACED) und `ZeiterfassungApp.onCreate` rufen deshalb `OfficeGeofence.sync()` auf. Der Aufruf ist idempotent.
+- **Berechtigungen:** FINE + COARSE für „Hier ist mein Büro“ und BACKGROUND („Immer zulassen“) für Geofences bei geschlossener App. Die UI prüft das bei jedem `onResume` (`LifecycleResumeEffect`).
+- **Protokoll:** `OfficePreferences.log` speichert die letzten 50 Ereignisse mit Entfernung und Genauigkeit, zum Kalibrieren des Radius.
+- **Daten:** Büro-Einstellungen liegen in DataStore, nicht in Room. Sie gehören nicht ins Backup, weil Positionen gerätebezogen sind. Außerdem ist so keine Schema-Migration nötig.
+
 ## Manuelle Einträge
 
 `ui/entry/EntryEditor` wird von „Heute“ und „Tag“ gemeinsam genutzt:
@@ -142,7 +171,7 @@ Room ──Flow──▶ TimeTrackingRepository.data (TrackingData)
 
 | Ort | Was |
 |---|---|
-| `app/src/test/.../domain/` | Saldo, Feiertage (u. a. Hessen 2026), Urlaub, Zeiträume, Überschneidungen |
+| `app/src/test/.../domain/` | Saldo, Feiertage (u. a. Hessen 2026), Urlaub, Zeiträume, Überschneidungen, Büro-Regeln (`OfficeRulesTest`) |
 | `app/src/test/.../ui/` | Parser und Formatierung, `suggestDraft` |
 | `app/src/test/.../data/backup/` | Backup-Roundtrip, Validierung, CSV-Inhalt |
 | `app/src/androidTest/.../data/` | Repository mit In-Memory-Room: Standarddaten, Timer, Abwesenheiten, `replaceAll` |
@@ -162,3 +191,5 @@ Gemeinsame Test-Helfer (`PART_TIME`, `entry()`, `at()`, `day()`, Zeitzone Europe
 - Live Update (hervorgehobene Benachrichtigung) auf echtem Android-16-Gerät prüfen
 - Wischen zum Löschen auch in der Tagesansicht
 - Regionale Feiertage optional zuschaltbar
+- Büro-Automatik: optional nur an Arbeitstagen; Erkennung per Büro-WLAN (BSSID) ergänzen, falls verfügbar
+- Büro-Automatik auf echtem Gerät (Xiaomi) über mehrere Tage prüfen und Radius kalibrieren

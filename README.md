@@ -11,6 +11,7 @@ Android-App zur minutengenauen Erfassung der Arbeitszeit. Urlaub und Krankheit w
 - Wochen- und Monatsübersicht mit Saldo
 - CSV-Export, JSON-Backup und Wiederherstellen
 - Dark Mode (System, Hell oder Dunkel) und Material You
+- Automatische Erfassung im Büro per Geofence (Ankunft startet, Verlassen beendet, beides mit „Rückgängig“)
 
 Zielplattform ist Android 16 (API 36), die App läuft ab Android 8 (API 26).
 
@@ -95,6 +96,24 @@ Ohne Kabel geht es über **Entwickleroptionen → Kabelloses Debugging**. In And
 - Unter **Einstellungen** kannst du alles anpassen. Für den Umstieg von einer anderen App setzt du „Saldo zählt ab“ auf den ersten Tag und trägst den bisherigen Stand als **Anfangssaldo** ein.
 - Beim ersten Timer-Start fragt Android nach der Erlaubnis für Benachrichtigungen. Ohne sie läuft der Timer trotzdem, nur ohne Anzeige in der Benachrichtigungsleiste.
 
+### Automatische Erfassung im Büro einrichten
+
+1. Im Büro am Arbeitsplatz **Einstellungen → Automatische Erfassung (Büro) → „Hier ist mein Büro“** tippen. Die App misst einige Sekunden und speichert die genaueste Position. Liegt die Genauigkeit über 30 m, am besten in Fensternähe wiederholen.
+2. **Radius** einstellen. Standard sind 50 m. Liegt ein anderes Gebäude, z. B. die Kantine, etwa 100 m entfernt, höchstens 50 m wählen.
+3. Den Schalter **„Im Büro automatisch erfassen“** einschalten und beim Standortzugriff **„Immer zulassen“** wählen. Ohne diese Berechtigung erkennt die App das Büro nicht, solange sie geschlossen ist.
+4. **Akku:** Auf Xiaomi- und anderen Geräten mit strengem Energiesparen über „App-Einstellungen öffnen“ den Akku-Sparmodus auf **„Keine Einschränkungen“** stellen. Sonst kommen Ereignisse verspätet oder gar nicht an.
+
+So verhält sich die App:
+
+- **Ankunft:** Nach 2 Minuten im Büro startet die Erfassung, zurückdatiert auf die Ankunft.
+- **Verlassen:** Die Erfassung endet zum Zeitpunkt des Verlassens. Ein Kantinenbesuch ergibt also zwei Einträge, und die Pause dazwischen bleibt frei.
+- **Gegenprüfung:** Bei jedem Ereignis holt die App eine frische GPS-Position. Widerspricht sie dem Ereignis, etwa weil GPS im Gebäude springt, wird das Ereignis ignoriert.
+- **Nachprüfung:** Wird eine Ankunft ignoriert, z. B. weil Android dich in der Kantine schon für „im Büro“ hält, prüft die App bis zu 90 Minuten lang etwa alle 2 Minuten selbst nach. Gestartet wird erst, wenn zwei Messungen hintereinander im Büro liegen. Am Büro vorbeizugehen zählt also nicht.
+- **Benachrichtigung:** Jede automatische Aktion erscheint in der Benachrichtigung mit **„Rückgängig“**.
+- **Protokoll:** Unter Einstellungen steht jedes Ereignis mit Entfernung und Genauigkeit. Damit lässt sich der Radius anpassen.
+
+Die Erkennung ist nicht sekundengenau. Android prüft die Position im Hintergrund stromsparend, Ankunft und Verlassen können deshalb einige Minuten verzögert erkannt werden. Gespeichert wird aber der Zeitpunkt, zu dem Android das Ereignis festgestellt hat.
+
 ---
 
 ## Testen
@@ -145,6 +164,17 @@ adb -s emulator-5554 shell cat /sdcard/Download/zeiterfassung_backup_2026-11-19.
 adb -s emulator-5554 logcat -d | grep -E "AndroidRuntime|FATAL"
 ```
 
+### Geofence im Emulator testen
+
+Der Emulator übernimmt neue GPS-Positionen nur, solange eine App aktiv nach GPS fragt. Geofencing selbst tut das nicht. Deshalb **Google Maps** im Emulator öffnen, ihm Standortzugriff geben und im Vordergrund lassen. Dann die Position setzen (Längengrad zuerst):
+
+```sh
+adb -s emulator-5554 emu geo fix 8.68000 50.11000   # Büro
+adb -s emulator-5554 emu geo fix 8.68000 50.11090   # ca. 100 m nördlich (Kantine)
+```
+
+Die Position am besten alle paar Sekunden erneut senden, damit Android Bewegung sieht. Das Protokoll unter Einstellungen zeigt, was erkannt wurde.
+
 ### Checkliste für einen manuellen Durchlauf
 
 - [ ] Timer starten, App schließen, Benachrichtigung zählt mit, Stopp aus der Benachrichtigung
@@ -158,6 +188,9 @@ adb -s emulator-5554 logcat -d | grep -E "AndroidRuntime|FATAL"
 - [ ] Hell, Dunkel und System in den Einstellungen umschalten
 - [ ] Backup erstellen, Eintrag löschen, Backup wiederherstellen: Daten sind wieder da
 - [ ] CSV in Excel oder LibreOffice öffnen: Umlaute und Dezimalkommas stimmen
+- [ ] Büro festlegen, Automatik ein: Ankunft startet nach ~2 min, Kantine (100 m) beendet, Rückkehr startet neu
+- [ ] „Rückgängig“ in beiden Benachrichtigungen (Start und Stopp)
+- [ ] Nach der Kantine am Büro vorbei spazieren: keine Arbeitszeit, erst die echte Rückkehr startet
 
 ---
 
@@ -165,4 +198,4 @@ adb -s emulator-5554 logcat -d | grep -E "AndroidRuntime|FATAL"
 
 - **Einstellungen → Daten → Backup erstellen** speichert alle Daten als JSON-Datei, z. B. in Google Drive.
 - Auf einem neuen Telefon: App installieren, dann **Backup wiederherstellen**.
-- Darstellungs-Einstellungen (Hell/Dunkel) sind nicht Teil des Backups.
+- Darstellungs-Einstellungen (Hell/Dunkel) und der Büro-Standort sind nicht Teil des Backups.
