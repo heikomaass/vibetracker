@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 import java.time.LocalDate
 
 @Dao
@@ -19,6 +20,12 @@ interface WorkEntryDao {
 
     @Query("SELECT * FROM work_entry WHERE ended_at IS NULL LIMIT 1")
     suspend fun getRunning(): WorkEntryEntity?
+
+    @Query("SELECT * FROM work_entry WHERE id = :id")
+    suspend fun getById(id: Long): WorkEntryEntity?
+
+    @Query("SELECT MAX(ended_at) FROM work_entry")
+    suspend fun lastEnd(): Instant?
 
     @Insert
     suspend fun insert(entry: WorkEntryEntity): Long
