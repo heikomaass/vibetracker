@@ -68,6 +68,8 @@ echo 'export PATH="$HOME/Library/Android/sdk/platform-tools:$PATH"' >> ~/.zshrc
 
 ### Variante B: Terminal
 
+Vorher muss `JAVA_HOME` gesetzt sein (siehe [Java für das Terminal einrichten](#java-für-das-terminal-einrichten)).
+
 ```sh
 ./gradlew installDebug
 ```
@@ -78,6 +80,8 @@ Die App wird dabei auf **allen** verbundenen Geräten installiert. Läuft nebenb
 adb devices                                   # Seriennummern anzeigen
 ANDROID_SERIAL=<seriennummer> ./gradlew installDebug
 ```
+
+Ist `adb` nicht im PATH, lautet der volle Pfad `~/Library/Android/sdk/platform-tools/adb`.
 
 Bei einem Update bleiben die Daten erhalten.
 
@@ -111,6 +115,8 @@ So verhält sich die App:
 - **Nachprüfung:** Wird eine Ankunft ignoriert, z. B. weil Android dich in der Kantine schon für „im Büro“ hält, prüft die App bis zu 90 Minuten lang etwa alle 2 Minuten selbst nach. Gestartet wird erst, wenn zwei Messungen hintereinander im Büro liegen. Am Büro vorbeizugehen zählt also nicht.
 - **Benachrichtigung:** Jede automatische Aktion erscheint in der Benachrichtigung mit **„Rückgängig“**.
 - **Protokoll:** Unter Einstellungen steht jedes Ereignis mit Entfernung und Genauigkeit. Damit lässt sich der Radius anpassen.
+
+**Tipp:** In den ersten Tagen ab und zu ins Protokoll schauen. Daran sieht man, ob der Radius im eigenen Gebäude passt, z. B. ob die Kantine sicher „draußen“ liegt.
 
 Die Erkennung ist nicht sekundengenau. Android prüft die Position im Hintergrund stromsparend, Ankunft und Verlassen können deshalb einige Minuten verzögert erkannt werden. Gespeichert wird aber der Zeitpunkt, zu dem Android das Ereignis festgestellt hat.
 
