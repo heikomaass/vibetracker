@@ -19,6 +19,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -89,6 +90,13 @@ class OfficePreferences @Inject constructor(@ApplicationContext context: Context
         if (value == null) remove(key) else this[key] = value.toEpochMilli()
     }
 
+    /** Day the geofence was last registered or removed for. */
+    suspend fun fenceDay(): LocalDate? = store.data.first()[FENCE_DAY]?.let(LocalDate::parse)
+
+    suspend fun setFenceDay(day: LocalDate) {
+        store.edit { it[FENCE_DAY] = day.toString() }
+    }
+
     suspend fun setEnabled(enabled: Boolean) {
         store.edit { it[ENABLED] = enabled }
     }
@@ -134,5 +142,6 @@ class OfficePreferences @Inject constructor(@ApplicationContext context: Context
         private val ARRIVAL_WATCH_UNTIL = longPreferencesKey("arrival_watch_until")
         private val LAST_OUTSIDE_CHECK = longPreferencesKey("last_outside_check")
         private val FIRST_INSIDE_CHECK = longPreferencesKey("first_inside_check")
+        private val FENCE_DAY = stringPreferencesKey("fence_day")
     }
 }

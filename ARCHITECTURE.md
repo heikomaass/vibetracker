@@ -138,10 +138,12 @@ Ohne Büro-WLAN beruht die Erkennung auf GPS. „Gebäudescharf“ (Kantine im N
    - Die Nachprüfung endet bei jedem echten Geofence-Ereignis, einem manuellen Start oder nach Ablauf des Fensters. Der Zustand liegt in `OfficePreferences` (`arrival_watch_until`, `last_outside_check`).
    - Wiederholte Protokollzeilen werden zusammengefasst (`log(..., replaceIfNewestStartsWith)`).
 
+5. **Nur an Bürotagen:** `isOfficeDay` = Soll > 0 (kein Wochenende, kein Feiertag) und keine ganztägige Abwesenheit. Halbe Tage zählen als Bürotag. An anderen Tagen entfernt `OfficeGeofence.sync()` den Fence (Status `PAUSED`), und `AutoTracker.handle` ignoriert verspätete Ereignisse. Der Tageswechsel kommt über `DayChangeAlarm` (inexakt, `setWindow` 00:05 + 3 h, keine Exact-Alarm-Berechtigung nötig). Der Tag der letzten Registrierung steht in `fence_day`.
+
 Weitere Details:
 
 - **Rückgängig:** Die Timer-Benachrichtigung bekommt nach einem Auto-Start „Rückgängig“ (löscht den Eintrag). Nach einem Auto-Stopp erscheint eine eigene Benachrichtigung mit „Rückgängig“ (setzt den Eintrag fort). Beides läuft über `AutoUndoReceiver`, Logik in `TimerController.undoAutoStart/undoAutoStop`.
-- **Neu registrieren:** Geofences überleben weder Neustart noch App-Update. `BootReceiver` (BOOT_COMPLETED, MY_PACKAGE_REPLACED) und `ZeiterfassungApp.onCreate` rufen deshalb `OfficeGeofence.sync()` auf. Der Aufruf ist idempotent.
+- **Neu registrieren:** Geofences überleben weder Neustart noch App-Update. `BootReceiver` (BOOT_COMPLETED, MY_PACKAGE_REPLACED) ruft deshalb `OfficeGeofence.sync()` auf und plant den `DayChangeAlarm`. `ZeiterfassungApp.onCreate` ruft nur `syncIfNewDay()` auf: Es läuft auch bei jedem Geofence- und Alarm-Broadcast, und jedes Neu-Registrieren würde die Verweildauer von Play zurücksetzen.
 - **Berechtigungen:** FINE + COARSE für „Hier ist mein Büro“ und BACKGROUND („Immer zulassen“) für Geofences bei geschlossener App. Die UI prüft das bei jedem `onResume` (`LifecycleResumeEffect`).
 - **Protokoll:** `OfficePreferences.log` speichert die letzten 50 Ereignisse mit Entfernung und Genauigkeit, zum Kalibrieren des Radius.
 - **Daten:** Büro-Einstellungen liegen in DataStore, nicht in Room. Sie gehören nicht ins Backup, weil Positionen gerätebezogen sind. Außerdem ist so keine Schema-Migration nötig.
@@ -171,7 +173,7 @@ Weitere Details:
 
 | Ort | Was |
 |---|---|
-| `app/src/test/.../domain/` | Saldo, Feiertage (u. a. Hessen 2026), Urlaub, Zeiträume, Überschneidungen, Büro-Regeln (`OfficeRulesTest`) |
+| `app/src/test/.../domain/` | Saldo, Feiertage (u. a. Hessen 2026), Urlaub, Zeiträume, Überschneidungen, Büro-Regeln und Bürotage (`OfficeRulesTest`) |
 | `app/src/test/.../ui/` | Parser und Formatierung, `suggestDraft` |
 | `app/src/test/.../data/backup/` | Backup-Roundtrip, Validierung, CSV-Inhalt |
 | `app/src/androidTest/.../data/` | Repository mit In-Memory-Room: Standarddaten, Timer, Abwesenheiten, `replaceAll` |

@@ -10,9 +10,11 @@ import de.maass.zeiterfassung.domain.TrackingData
 import de.maass.zeiterfassung.domain.VacationAllowance
 import de.maass.zeiterfassung.domain.WorkEntry
 import de.maass.zeiterfassung.domain.WorkSchedule
+import de.maass.zeiterfassung.domain.isOfficeDay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
@@ -51,6 +53,12 @@ class TimeTrackingRepository @Inject constructor(private val db: AppDatabase) {
     suspend fun runningEntry(): WorkEntry? = entryDao.getRunning()?.toDomain()
 
     suspend fun entry(id: Long): WorkEntry? = entryDao.getById(id)?.toDomain()
+
+    /** Whether the office is watched on [date]: a workday without full-day absence. */
+    suspend fun isOfficeDay(date: LocalDate): Boolean {
+        val snapshot = data.first()
+        return isOfficeDay(date, snapshot.workCalendar(), snapshot.absences)
+    }
 
     /** End of the most recently finished entry. */
     suspend fun lastEnd(): Instant? = entryDao.lastEnd()

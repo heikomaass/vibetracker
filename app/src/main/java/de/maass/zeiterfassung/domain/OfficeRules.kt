@@ -2,6 +2,7 @@ package de.maass.zeiterfassung.domain
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.pow
@@ -122,3 +123,10 @@ fun decideArrivalRecheck(
     }
     else -> RecheckAction.KeepWaiting
 }
+
+/**
+ * Days on which the office is watched at all: days with a target (no weekend, no public holiday)
+ * and without a full-day absence. A half day of vacation still counts.
+ */
+fun isOfficeDay(date: LocalDate, calendar: WorkCalendar, absences: List<Absence>): Boolean =
+    calendar.isWorkday(date) && absences.none { it.date == date && it.fraction >= 1.0 }

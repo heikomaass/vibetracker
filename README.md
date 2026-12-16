@@ -109,6 +109,7 @@ Ohne Kabel geht es über **Entwickleroptionen → Kabelloses Debugging**. In And
 
 So verhält sich die App:
 
+- **Nur an Arbeitstagen:** An Wochenenden, Feiertagen und ganztägigen Abwesenheiten (Urlaub, Krankheit, Sonstiges) ist der Geofence abgemeldet und kostet keinen Akku. In den Einstellungen steht dann „Heute pausiert (kein Arbeitstag)“. Ein halber Urlaubstag zählt als Arbeitstag. Umgeschaltet wird nachts kurz nach Mitternacht.
 - **Ankunft:** Nach 2 Minuten im Büro startet die Erfassung, zurückdatiert auf die Ankunft.
 - **Verlassen:** Die Erfassung endet zum Zeitpunkt des Verlassens. Ein Kantinenbesuch ergibt also zwei Einträge, und die Pause dazwischen bleibt frei.
 - **Gegenprüfung:** Bei jedem Ereignis holt die App eine frische GPS-Position. Widerspricht sie dem Ereignis, etwa weil GPS im Gebäude springt, wird das Ereignis ignoriert.
@@ -197,6 +198,7 @@ Die Position am besten alle paar Sekunden erneut senden, damit Android Bewegung 
 - [ ] Büro festlegen, Automatik ein: Ankunft startet nach ~2 min, Kantine (100 m) beendet, Rückkehr startet neu
 - [ ] „Rückgängig“ in beiden Benachrichtigungen (Start und Stopp)
 - [ ] Nach der Kantine am Büro vorbei spazieren: keine Arbeitszeit, erst die echte Rückkehr startet
+- [ ] Urlaub für heute eintragen: Status unter Einstellungen zeigt „Heute pausiert (kein Arbeitstag)“
 
 ---
 

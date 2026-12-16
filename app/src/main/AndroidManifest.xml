@@ -38,6 +38,9 @@
             android:name=".location.ArrivalRecheckReceiver"
             android:exported="false" />
         <receiver
+            android:name=".location.DayChangeReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".location.BootReceiver"
             android:exported="true">
             <intent-filter>
