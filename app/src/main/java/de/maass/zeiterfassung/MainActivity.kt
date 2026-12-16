@@ -10,18 +10,22 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import de.maass.zeiterfassung.data.ThemeSettings
 import de.maass.zeiterfassung.data.UiPreferences
+import de.maass.zeiterfassung.notebook.NotebookTracker
 import de.maass.zeiterfassung.ui.navigation.AppNavigation
 import de.maass.zeiterfassung.ui.theme.ThemeMode
 import de.maass.zeiterfassung.ui.theme.ZeiterfassungTheme
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var uiPreferences: UiPreferences
+    @Inject lateinit var notebookTracker: NotebookTracker
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -43,5 +47,11 @@ class MainActivity : ComponentActivity() {
                 AppNavigation()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Show the notebook's latest state right away instead of waiting for the 15-minute sync.
+        lifecycleScope.launch { notebookTracker.sync() }
     }
 }

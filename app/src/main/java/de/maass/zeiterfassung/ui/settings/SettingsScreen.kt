@@ -107,6 +107,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         onRestoreBackup = { restoreLauncher.launch(arrayOf("*/*")) },
         snackbar = snackbar,
         officeSection = { OfficeSection() },
+        notebookSection = { NotebookSection() },
+        automationLog = { AutomationLog() },
     )
 
     pendingRestore?.let { content ->
@@ -187,6 +189,8 @@ fun SettingsContent(
     onRestoreBackup: () -> Unit,
     snackbar: SnackbarHostState,
     officeSection: @Composable () -> Unit = {},
+    notebookSection: @Composable () -> Unit = {},
+    automationLog: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Einstellungen") }) },
@@ -250,6 +254,10 @@ fun SettingsContent(
 
             SectionTitle("Automatische Erfassung (Büro)")
             officeSection()
+
+            SectionTitle("Automatische Erfassung (Homeoffice)")
+            notebookSection()
+            automationLog()
 
             SectionTitle("Darstellung")
             SingleChoiceSegmentedButtonRow(

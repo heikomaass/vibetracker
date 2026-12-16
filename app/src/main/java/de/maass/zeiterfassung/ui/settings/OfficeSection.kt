@@ -194,14 +194,21 @@ fun OfficeSection(viewModel: OfficeViewModel = hiltViewModel()) {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             )
         }) { Text("App-Einstellungen öffnen") }
+    }
+}
 
+/** Event log of the automatic tracking (office and notebook), for calibration and checking. */
+@Composable
+fun AutomationLog(viewModel: OfficeViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Protokoll", style = MaterialTheme.typography.titleSmall)
+            Text("Protokoll (automatische Erfassung)", style = MaterialTheme.typography.titleSmall)
             if (state.log.isNotEmpty()) TextButton(onClick = viewModel::clearLog) { Text("Leeren") }
         }
         if (state.log.isEmpty()) {

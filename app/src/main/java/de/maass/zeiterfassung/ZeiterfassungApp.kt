@@ -3,8 +3,10 @@ package de.maass.zeiterfassung
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp
 import de.maass.zeiterfassung.data.TimeTrackingRepository
+import de.maass.zeiterfassung.data.NotebookPreferences
 import de.maass.zeiterfassung.location.DayChangeAlarm
 import de.maass.zeiterfassung.location.OfficeGeofence
+import de.maass.zeiterfassung.notebook.NotebookSyncWorker
 import de.maass.zeiterfassung.notification.TimerController
 import de.maass.zeiterfassung.notification.TimerNotification
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +26,7 @@ class ZeiterfassungApp : Application() {
     @Inject lateinit var clock: Clock
     @Inject lateinit var officeGeofence: OfficeGeofence
     @Inject lateinit var dayChangeAlarm: DayChangeAlarm
+    @Inject lateinit var notebookPreferences: NotebookPreferences
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -36,6 +39,7 @@ class ZeiterfassungApp : Application() {
             // Once a day is enough: this also runs for every geofence/alarm broadcast.
             officeGeofence.syncIfNewDay()
             dayChangeAlarm.schedule()
+            NotebookSyncWorker.schedule(this@ZeiterfassungApp, notebookPreferences.current().enabled)
         }
     }
 }

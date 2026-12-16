@@ -4,7 +4,7 @@ Das Dokument richtet sich an alle, die am Code weiterarbeiten. Installation und 
 
 ## Überblick
 
-Eine einzelne App, komplett offline. Die Schichten:
+Eine einzelne App. Netzwerk nutzt sie nur für die Notebook-Erfassung, und auch nur, wenn sie eingeschaltet ist (Abruf von ntfy). Die Schichten:
 
 ```
 ui/          Jetpack Compose Screens + ViewModels (StateFlow)
@@ -16,7 +16,7 @@ data/        Repository, Room-Datenbank, DataStore, Datei-Import/-Export
 domain/      Reine Kotlin-Logik: Saldo, Feiertage, Urlaub. Keine Android-Abhängigkeiten.
 ```
 
-`notification/` sitzt neben `ui/` und hält Timer und Benachrichtigung synchron. `location/` kapselt Google Play Services (Geofence, GPS-Position).
+`notification/` sitzt neben `ui/` und hält Timer und Benachrichtigung synchron. `location/` kapselt Google Play Services (Geofence, GPS-Position). `notebook/` holt die Sperr-Meldungen des Arbeitsnotebooks ab.
 
 **Grundregel:** Was gerechnet wird, steht in `domain/` und ist mit JVM-Unit-Tests abgedeckt. ViewModels setzen nur Daten und Rechenlogik zusammen und bereiten sie für die Anzeige auf.
 
@@ -49,15 +49,18 @@ de.maass.zeiterfassung
 │   ├── VacationCalculator.kt  Urlaubskonto in Tagen
 │   ├── AbsencePeriods.kt      Abwesenheitstage zu Zeiträumen gruppieren
 │   ├── TrackingData.kt        Konsistenter Daten-Snapshot + Überschneidungsprüfung
-│   └── OfficeRules.kt         Büro-Automatik: Entfernung, Presence, decideAutoAction
+│   ├── OfficeRules.kt         Büro-Automatik: Entfernung, Presence, decideAutoAction, isOfficeDay
+│   └── NotebookRules.kt       Notebook-Automatik: normalizeNotebookEvents, decideNotebook
 ├── data/
 │   ├── Entities.kt, Daos.kt, AppDatabase.kt, Converters.kt   Room
 │   ├── TimeTrackingRepository.kt   einziger Zugriffspunkt auf die Tracking-Daten
 │   ├── UiPreferences.kt       Theme-Einstellungen (DataStore)
 │   ├── OfficePreferences.kt   Büro-Standort, Radius, Ein/Aus, Ereignis-Protokoll (DataStore)
+│   ├── NotebookPreferences.kt Notebook: Server, Thema, Abruf-Zustand (DataStore)
 │   └── backup/                BackupCodec (JSON), CsvExporter, DataTransfer (Storage Access Framework)
 ├── notification/              TimerController, TimerNotification, StopTimerReceiver, AutoUndoReceiver
-├── location/                  OfficeGeofence, GeofenceReceiver, AutoTracker, LocationAccess, BootReceiver
+├── location/                  OfficeGeofence, GeofenceReceiver, AutoTracker, LocationAccess, BootReceiver, DayChangeAlarm
+├── notebook/                  NtfyClient (Abruf + Parser), NotebookTracker, NotebookSyncWorker
 └── ui/
     ├── navigation/            Bottom-Navigation + NavHost
     ├── today/ overview/ day/ absence/ settings/   je Screen + ViewModel
@@ -148,6 +151,29 @@ Weitere Details:
 - **Protokoll:** `OfficePreferences.log` speichert die letzten 50 Ereignisse mit Entfernung und Genauigkeit, zum Kalibrieren des Radius.
 - **Daten:** Büro-Einstellungen liegen in DataStore, nicht in Room. Sie gehören nicht ins Backup, weil Positionen gerätebezogen sind. Außerdem ist so keine Schema-Migration nötig.
 
+## Automatische Erfassung im Homeoffice (Notebook)
+
+Regel: Ist das Arbeitsnotebook (Mac) entsperrt, wird gearbeitet. Es gibt zwei Teile:
+
+```
+tools/notebook-watch (Mac, Swift, LaunchAgent)
+  screenIsLocked/Unlocked (DistributedNotificationCenter), willSleep → Warteschlange → POST ntfy/<thema>
+     {"v":1,"state":"unlocked"|"locked","time":"2026-12-16T08:03:12+01:00"}
+App: NotebookSyncWorker (WorkManager, 15 min, nur mit Netz) + MainActivity.onStart + „Jetzt abrufen“
+  NtfyClient.poll(since) → parseNotebookBody → normalizeNotebookEvents → decideNotebook → TimerController
+```
+
+- **Warum ntfy und nicht direkt im WLAN:** Android beendet Apps im Hintergrund, das Telefon kann also nicht auf Verbindungen vom Mac warten. Außerdem ist der Mac im Firmen-VPN. Bluetooth erkennt einen Mac wegen zufälliger BLE-Adressen nicht zuverlässig. ntfy (Server einstellbar) dient als Briefkasten, die App fragt nur periodisch nach. Dadurch braucht sie weder Push-Dienst noch Vordergrunddienst.
+- **Zeiten vom Mac:** Der Eintrag bekommt die Ereigniszeit aus der Nachricht, nicht die Zeit des Abrufs. Eine Verzögerung bis 15 min ändert daher nichts an den Einträgen.
+- **Mac-Seite:** Ereignisse kommen zuerst in `~/Library/Application Support/notebook-watch/queue.jsonl` und werden erst nach HTTP 200 entfernt. Ein Timer versucht es jede Minute erneut, ebenso `didWake`. Gleiche Zustände hintereinander (Sperre, dann Ruhezustand) werden nur einmal gemeldet (`last-state`).
+- **Abruf:** `since` ist ein Unix-Zeitstempel 60 s vor der neuesten Nachricht (`nextSince`). Mit `since=<ID>` lieferte ntfy.sh im Test Nachrichten aus derselben Sekunde doppelt oder ließ welche aus. Deshalb wird überlappend abgerufen, und es zählen nur Ereignisse, die neuer sind als `lastEventTime`.
+- **Regeln** (`NotebookRules.kt`, getestet):
+  - Entsperren startet, aber nur wenn nichts läuft, und nie vor `lastEnd`.
+  - Sperren stoppt nur den Eintrag, den das Notebook selbst gestartet hat (`notebookEntryId`).
+  - Sperren unter `MIN_LOCK_GAP` = 2 min werden verworfen. Fällt eine kurze Sperre auf zwei Abrufe, setzt `Resume` den gestoppten Eintrag fort (`TimerController.undoAutoStop`).
+- **Sicherheit:** Das Thema (`zeit-` + 24 zufällige Zeichen aus `SecureRandom`) ist das einzige Geheimnis. Übertragen werden nur Zustand und Uhrzeit. Ein neues Thema setzt den Abruf-Zustand zurück.
+- **Protokoll:** Meldungen landen mit dem Präfix „Notebook:“ im gemeinsamen Protokoll (`OfficePreferences.log`, angezeigt von `AutomationLog`).
+
 ## Manuelle Einträge
 
 `ui/entry/EntryEditor` wird von „Heute“ und „Tag“ gemeinsam genutzt:
@@ -173,8 +199,9 @@ Weitere Details:
 
 | Ort | Was |
 |---|---|
-| `app/src/test/.../domain/` | Saldo, Feiertage (u. a. Hessen 2026), Urlaub, Zeiträume, Überschneidungen, Büro-Regeln und Bürotage (`OfficeRulesTest`) |
+| `app/src/test/.../domain/` | Saldo, Feiertage (u. a. Hessen 2026), Urlaub, Zeiträume, Überschneidungen, Büro-Regeln und Bürotage (`OfficeRulesTest`), Notebook-Regeln (`NotebookRulesTest`) |
 | `app/src/test/.../ui/` | Parser und Formatierung, `suggestDraft` |
+| `app/src/test/.../notebook/` | ntfy-Antworten parsen, Themen, `nextSince` |
 | `app/src/test/.../data/backup/` | Backup-Roundtrip, Validierung, CSV-Inhalt |
 | `app/src/androidTest/.../data/` | Repository mit In-Memory-Room: Standarddaten, Timer, Abwesenheiten, `replaceAll` |
 
@@ -193,5 +220,6 @@ Gemeinsame Test-Helfer (`PART_TIME`, `entry()`, `at()`, `day()`, Zeitzone Europe
 - Live Update (hervorgehobene Benachrichtigung) auf echtem Android-16-Gerät prüfen
 - Wischen zum Löschen auch in der Tagesansicht
 - Regionale Feiertage optional zuschaltbar
-- Büro-Automatik: optional nur an Arbeitstagen; Erkennung per Büro-WLAN (BSSID) ergänzen, falls verfügbar
+- Büro-Automatik: Erkennung per Büro-WLAN (BSSID) ergänzen, falls verfügbar
+- Notebook: sofortige Zustellung über die ntfy-App (Broadcast an die Zeiterfassung), falls 15 min stören
 - Büro-Automatik auf echtem Gerät (Xiaomi) über mehrere Tage prüfen und Radius kalibrieren
