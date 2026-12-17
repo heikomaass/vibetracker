@@ -12,6 +12,7 @@ Android-App zur minutengenauen Erfassung der Arbeitszeit. Urlaub und Krankheit w
 - CSV-Export, JSON-Backup und Wiederherstellen
 - Dark Mode (System, Hell oder Dunkel) und Material You
 - Automatische Erfassung im Büro per Geofence (Ankunft startet, Verlassen beendet, beides mit „Rückgängig“)
+- Automatische Erfassung im Homeoffice über das Arbeitsnotebook (Mac entsperrt = Arbeit)
 
 Zielplattform ist Android 16 (API 36), die App läuft ab Android 8 (API 26).
 
@@ -109,6 +110,7 @@ Ohne Kabel geht es über **Entwickleroptionen → Kabelloses Debugging**. In And
 
 So verhält sich die App:
 
+- **Nur an Arbeitstagen:** An Wochenenden, Feiertagen und ganztägigen Abwesenheiten (Urlaub, Krankheit, Sonstiges) ist der Geofence abgemeldet und kostet keinen Akku. In den Einstellungen steht dann „Heute pausiert (kein Arbeitstag)“. Ein halber Urlaubstag zählt als Arbeitstag. Umgeschaltet wird nachts kurz nach Mitternacht.
 - **Ankunft:** Nach 2 Minuten im Büro startet die Erfassung, zurückdatiert auf die Ankunft.
 - **Verlassen:** Die Erfassung endet zum Zeitpunkt des Verlassens. Ein Kantinenbesuch ergibt also zwei Einträge, und die Pause dazwischen bleibt frei.
 - **Gegenprüfung:** Bei jedem Ereignis holt die App eine frische GPS-Position. Widerspricht sie dem Ereignis, etwa weil GPS im Gebäude springt, wird das Ereignis ignoriert.
@@ -119,6 +121,35 @@ So verhält sich die App:
 **Tipp:** In den ersten Tagen ab und zu ins Protokoll schauen. Daran sieht man, ob der Radius im eigenen Gebäude passt, z. B. ob die Kantine sicher „draußen“ liegt.
 
 Die Erkennung ist nicht sekundengenau. Android prüft die Position im Hintergrund stromsparend, Ankunft und Verlassen können deshalb einige Minuten verzögert erkannt werden. Gespeichert wird aber der Zeitpunkt, zu dem Android das Ereignis festgestellt hat.
+
+### Automatische Erfassung im Homeoffice einrichten (Mac)
+
+Faustregel: **Ist das Arbeitsnotebook entsperrt, wird gearbeitet.** Ein kleines Programm auf dem Mac (`tools/notebook-watch`) meldet Entsperren, Sperren und Ruhezustand an ein geheimes Thema beim kostenlosen Push-Dienst [ntfy.sh](https://ntfy.sh). Die App holt die Meldungen ab.
+
+1. In der App **Einstellungen → Automatische Erfassung (Homeoffice) → „Über das Notebook erfassen“** einschalten. Die App erzeugt ein zufälliges Thema und zeigt den Installationsbefehl an. Mit **„Befehl kopieren“** lässt er sich kopieren.
+2. Den Ordner `tools/notebook-watch` auf den Mac bringen, etwa über das Git-Repository. Dort im Terminal den Befehl aus der App ausführen:
+   ```sh
+   cd tools/notebook-watch
+   ./install.sh zeit-…            # Thema aus der App
+   ```
+   Das Skript kompiliert das Programm (Command Line Tools nötig, sonst `xcode-select --install`) und richtet es als LaunchAgent ein. Ab dann startet es bei jeder Anmeldung von selbst.
+3. **Testen:** Den Mac sperren (Ctrl+Cmd+Q) und wieder entsperren. In der App auf **„Jetzt abrufen“** tippen. Im Protokoll muss „Notebook: entsperrt um …“ stehen. Ohne Sperren geht es auch per `~/.local/bin/notebook-watch --test unlocked <thema>`.
+
+So verhält sich die App:
+
+- **Entsperren** startet die Erfassung zur Uhrzeit des Macs. **Sperren, Zuklappen und Ruhezustand** beenden sie.
+- **Nur eigene Einträge:** Das Notebook beendet nur Einträge, die es selbst gestartet hat. Läuft schon eine Erfassung (manuell oder durchs Büro), wird das Entsperren ignoriert.
+- **Kurze Sperren unter 2 Minuten**, etwa für einen Kaffee, teilen den Eintrag nicht.
+- **Verzögerung:** Die App fragt etwa alle 15 Minuten und beim Öffnen nach. Die Einträge erscheinen also bis zu 15 Minuten später, die Uhrzeiten stimmen trotzdem. Wer es sofort sehen will, tippt auf „Jetzt abrufen“.
+- **Ohne Netz:** Ist der Mac beim Einschlafen schon offline, merkt sich notebook-watch das Ereignis und schickt es nach dem Aufwachen.
+- Gilt an allen Tagen, auch am Wochenende.
+
+Wichtig:
+
+- **Datenschutz:** Übertragen wird nur „gesperrt/entsperrt“ mit Uhrzeit. Das Thema wirkt wie ein Passwort, wer es kennt, kann die Meldungen lesen. Mit **„Neues Thema“** wird es ausgetauscht, danach `install.sh` mit dem neuen Thema erneut ausführen. Ein eigener ntfy-Server lässt sich unter „Server“ eintragen.
+- **Grenzen:** ntfy.sh hebt Meldungen 12 Stunden auf. War das Telefon länger offline, fehlen Einträge. Das Firmen-VPN muss Verbindungen zu ntfy.sh erlauben. Ob es das tut, zeigt das Protokoll des Macs.
+- **Protokoll auf dem Mac:** `~/Library/Logs/notebook-watch.log`
+- **Entfernen:** `./uninstall.sh` im selben Ordner.
 
 ---
 
@@ -197,6 +228,8 @@ Die Position am besten alle paar Sekunden erneut senden, damit Android Bewegung 
 - [ ] Büro festlegen, Automatik ein: Ankunft startet nach ~2 min, Kantine (100 m) beendet, Rückkehr startet neu
 - [ ] „Rückgängig“ in beiden Benachrichtigungen (Start und Stopp)
 - [ ] Nach der Kantine am Büro vorbei spazieren: keine Arbeitszeit, erst die echte Rückkehr startet
+- [ ] Urlaub für heute eintragen: Status unter Einstellungen zeigt „Heute pausiert (kein Arbeitstag)“
+- [ ] Notebook: Mac entsperren → „Jetzt abrufen“ startet zur Mac-Uhrzeit; sperren → beendet; manuell gestarteter Timer wird vom Sperren nicht beendet
 
 ---
 
@@ -204,4 +237,4 @@ Die Position am besten alle paar Sekunden erneut senden, damit Android Bewegung 
 
 - **Einstellungen → Daten → Backup erstellen** speichert alle Daten als JSON-Datei, z. B. in Google Drive.
 - Auf einem neuen Telefon: App installieren, dann **Backup wiederherstellen**.
-- Darstellungs-Einstellungen (Hell/Dunkel) und der Büro-Standort sind nicht Teil des Backups.
+- Darstellungs-Einstellungen (Hell/Dunkel), der Büro-Standort und das Notebook-Thema sind nicht Teil des Backups.

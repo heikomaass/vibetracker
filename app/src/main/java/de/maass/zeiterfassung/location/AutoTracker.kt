@@ -15,6 +15,7 @@ import de.maass.zeiterfassung.domain.distanceMeters
 import de.maass.zeiterfassung.notification.TimerController
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,6 +36,12 @@ class AutoTracker @Inject constructor(
         val settings = preferences.current()
         val office = settings.location
         if (!settings.enabled || office == null) return
+        if (!repository.isOfficeDay(LocalDate.now(clock))) {
+            // Late event right after midnight, before the fence was paused.
+            val label = if (transition == OfficeTransition.ARRIVED) "Ankunft" else "Verlassen"
+            preferences.log(clock.instant(), "$label ignoriert: heute kein Arbeitstag")
+            return
+        }
 
         val (presence, fixText) = locate(office)
         val label = if (transition == OfficeTransition.ARRIVED) "Ankunft" else "Verlassen"

@@ -77,7 +77,8 @@ fun OfficeSection(viewModel: OfficeViewModel = hiltViewModel()) {
     Column(Modifier.padding(horizontal = 16.dp)) {
         Text(
             "Startet die Erfassung, wenn du 2 Minuten im Büro bist, und beendet sie, wenn du es verlässt. " +
-                "Beides kannst du in der Benachrichtigung rückgängig machen.",
+                "Beides kannst du in der Benachrichtigung rückgängig machen. Nur an Arbeitstagen, nicht an " +
+                "Wochenenden, Feiertagen und ganztägigen Abwesenheiten.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -92,6 +93,7 @@ fun OfficeSection(viewModel: OfficeViewModel = hiltViewModel()) {
                     state.status == GeofenceStatus.MISSING_PERMISSION || !state.hasBackgroundLocation ->
                         "Wartet auf Standortzugriff „Immer zulassen“"
                     state.status == GeofenceStatus.FAILED -> "Fehler, siehe Protokoll"
+                    state.status == GeofenceStatus.PAUSED -> "Heute pausiert (kein Arbeitstag)"
                     else -> "Aktiv (Radius ${office.radiusMeters} m)"
                 },
             )
@@ -192,14 +194,21 @@ fun OfficeSection(viewModel: OfficeViewModel = hiltViewModel()) {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             )
         }) { Text("App-Einstellungen öffnen") }
+    }
+}
 
+/** Event log of the automatic tracking (office and notebook), for calibration and checking. */
+@Composable
+fun AutomationLog(viewModel: OfficeViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Protokoll", style = MaterialTheme.typography.titleSmall)
+            Text("Protokoll (automatische Erfassung)", style = MaterialTheme.typography.titleSmall)
             if (state.log.isNotEmpty()) TextButton(onClick = viewModel::clearLog) { Text("Leeren") }
         }
         if (state.log.isEmpty()) {

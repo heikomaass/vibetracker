@@ -1,6 +1,7 @@
 package de.maass.zeiterfassung.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -112,5 +113,20 @@ class OfficeRulesTest {
         val running = WorkEntry(start = at("2026-12-14", "12:30"), end = null)
         assertEquals(RecheckAction.Done, decideArrivalRecheck(Presence.INSIDE, running, null, null, null))
         assertEquals(RecheckAction.KeepWaiting, decideArrivalRecheck(Presence.UNCERTAIN, null, null, null, null))
+    }
+
+    @Test
+    fun officeDaysSkipWeekendHolidayAndFullAbsence() {
+        val calendar = WorkCalendar(listOf(PART_TIME), HolidayCalendar(FederalState.HE))
+        assertTrue(isOfficeDay(day("2026-12-14"), calendar, emptyList())) // Monday
+        assertTrue(isOfficeDay(day("2026-12-17"), calendar, emptyList())) // Thursday, 4 h
+        assertFalse(isOfficeDay(day("2026-12-19"), calendar, emptyList())) // Saturday
+        assertFalse(isOfficeDay(day("2026-12-25"), calendar, emptyList())) // Christmas
+        val vacation = listOf(Absence(date = day("2026-12-14"), type = AbsenceType.VACATION))
+        assertFalse(isOfficeDay(day("2026-12-14"), calendar, vacation))
+        val sick = listOf(Absence(date = day("2026-12-15"), type = AbsenceType.SICK))
+        assertFalse(isOfficeDay(day("2026-12-15"), calendar, sick))
+        val halfDay = listOf(Absence(date = day("2026-12-14"), type = AbsenceType.VACATION, fraction = 0.5))
+        assertTrue(isOfficeDay(day("2026-12-14"), calendar, halfDay))
     }
 }

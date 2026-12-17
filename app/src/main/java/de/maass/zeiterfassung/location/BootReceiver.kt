@@ -15,6 +15,7 @@ import javax.inject.Inject
 class BootReceiver : BroadcastReceiver() {
 
     @Inject lateinit var geofence: OfficeGeofence
+    @Inject lateinit var dayChangeAlarm: DayChangeAlarm
     @Inject lateinit var timer: TimerController
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,6 +24,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 geofence.sync()
+                dayChangeAlarm.schedule()
                 timer.refreshNotification()
             } finally {
                 pending.finish()
