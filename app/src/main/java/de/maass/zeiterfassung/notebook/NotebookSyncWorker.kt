@@ -14,7 +14,10 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
 
-/** Fetches notebook messages every 15 minutes (the shortest periodic interval Android allows). */
+/**
+ * Fetches notebook messages every 15 minutes (the shortest periodic interval Android allows), but
+ * only on workdays by day or while a notebook entry runs ([NotebookTracker.syncInBackground]).
+ */
 class NotebookSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     @EntryPoint
@@ -25,7 +28,7 @@ class NotebookSyncWorker(context: Context, params: WorkerParameters) : Coroutine
 
     override suspend fun doWork(): Result {
         val tracker = EntryPointAccessors.fromApplication(applicationContext, Dependencies::class.java).notebookTracker()
-        return if (tracker.sync()) Result.success() else Result.retry()
+        return if (tracker.syncInBackground()) Result.success() else Result.retry()
     }
 
     companion object {
