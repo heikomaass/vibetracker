@@ -1,8 +1,11 @@
 package de.maass.zeiterfassung.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalTime
 
 class NotebookRulesTest {
 
@@ -76,5 +79,43 @@ class NotebookRulesTest {
         // another entry came in between (e.g. manual): new entry
         val other = decideNotebook(unlocked("10:01"), null, null, lastEnd = at("2026-12-16", "10:01"), stoppedNotebookEntry = stopped)
         assertTrue(other is NotebookAction.Start)
+    }
+
+    @Test
+    fun pollsOnWorkdaysByDay() {
+        assertTrue(shouldPollNotebook(LocalTime.of(6, 0), isWorkday = true, notebookEntryRunning = false))
+        assertTrue(shouldPollNotebook(LocalTime.of(19, 59), isWorkday = true, notebookEntryRunning = false))
+    }
+
+    @Test
+    fun noPollAtNight() {
+        assertFalse(shouldPollNotebook(LocalTime.of(20, 0), isWorkday = true, notebookEntryRunning = false))
+        assertFalse(shouldPollNotebook(LocalTime.of(3, 0), isWorkday = true, notebookEntryRunning = false))
+        assertFalse(shouldPollNotebook(LocalTime.of(5, 59), isWorkday = true, notebookEntryRunning = false))
+    }
+
+    @Test
+    fun noPollOnFreeDays() {
+        assertFalse(shouldPollNotebook(LocalTime.of(10, 0), isWorkday = false, notebookEntryRunning = false))
+    }
+
+    @Test
+    fun runningNotebookEntryKeepsPolling() {
+        // working late or on a Saturday: the lock must still end the entry
+        assertTrue(shouldPollNotebook(LocalTime.of(23, 30), isWorkday = true, notebookEntryRunning = true))
+        assertTrue(shouldPollNotebook(LocalTime.of(14, 0), isWorkday = false, notebookEntryRunning = true))
+    }
+
+    @Test
+    fun lastStateIsTrustedAfterShortGap() {
+        val now = at("2026-12-16", "06:00")
+        assertEquals(true, trustedLastUnlocked(true, at("2026-12-15", "20:00"), now))
+    }
+
+    @Test
+    fun lastStateIsDroppedAfterLongGap() {
+        // Friday evening → Monday morning: the lock may have expired on ntfy
+        assertNull(trustedLastUnlocked(true, at("2026-12-11", "21:45"), at("2026-12-14", "06:00")))
+        assertNull(trustedLastUnlocked(true, null, at("2026-12-14", "06:00")))
     }
 }

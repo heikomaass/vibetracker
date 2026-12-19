@@ -159,7 +159,7 @@ Regel: Ist das Arbeitsnotebook (Mac) entsperrt, wird gearbeitet. Es gibt zwei Te
 tools/notebook-watch (Mac, Swift, LaunchAgent)
   screenIsLocked/Unlocked (DistributedNotificationCenter), willSleep → Warteschlange → POST ntfy/<thema>
      {"v":1,"state":"unlocked"|"locked","time":"2026-12-16T08:03:12+01:00"}
-App: NotebookSyncWorker (WorkManager, 15 min, nur mit Netz) + MainActivity.onStart + „Jetzt abrufen“
+App: NotebookSyncWorker (WorkManager, 15 min, nur mit Netz, nur wenn shouldPollNotebook) + MainActivity.onStart + „Jetzt abrufen“
   NtfyClient.poll(since) → parseNotebookBody → normalizeNotebookEvents → decideNotebook → TimerController
 ```
 
@@ -167,6 +167,7 @@ App: NotebookSyncWorker (WorkManager, 15 min, nur mit Netz) + MainActivity.onSta
 - **Zeiten vom Mac:** Der Eintrag bekommt die Ereigniszeit aus der Nachricht, nicht die Zeit des Abrufs. Eine Verzögerung bis 15 min ändert daher nichts an den Einträgen.
 - **Mac-Seite:** Ereignisse kommen zuerst in `~/Library/Application Support/notebook-watch/queue.jsonl` und werden erst nach HTTP 200 entfernt. Ein Timer versucht es jede Minute erneut, ebenso `didWake`. Gleiche Zustände hintereinander (Sperre, dann Ruhezustand) werden nur einmal gemeldet (`last-state`).
 - **Abruf:** `since` ist ein Unix-Zeitstempel 60 s vor der neuesten Nachricht (`nextSince`). Mit `since=<ID>` lieferte ntfy.sh im Test Nachrichten aus derselben Sekunde doppelt oder ließ welche aus. Deshalb wird überlappend abgerufen, und es zählen nur Ereignisse, die neuer sind als `lastEventTime`.
+- **Akku** (`shouldPollNotebook`): Der Worker wacht weiter alle 15 min auf, ruft aber nur an Arbeitstagen (`isOfficeDay`) von 6 bis 20 Uhr ab, oder wenn der vom Notebook gestartete Eintrag noch läuft. Nachts liegen höchstens 10 h zwischen den Abrufen, das ist weniger als die 12 h, die ntfy.sh aufhebt. Nach längeren Pausen (Wochenende) können Sperr-Meldungen verfallen sein. Deshalb gilt `lastUnlocked` nach mehr als 12 h ohne Abruf nicht mehr (`trustedLastUnlocked`), sonst würde das erste Entsperren am Montag als Wiederholung verworfen.
 - **Regeln** (`NotebookRules.kt`, getestet):
   - Entsperren startet, aber nur wenn nichts läuft, und nie vor `lastEnd`.
   - Sperren stoppt nur den Eintrag, den das Notebook selbst gestartet hat (`notebookEntryId`).

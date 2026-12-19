@@ -141,8 +141,8 @@ So verhält sich die App:
 - **Nur eigene Einträge:** Das Notebook beendet nur Einträge, die es selbst gestartet hat. Läuft schon eine Erfassung (manuell oder durchs Büro), wird das Entsperren ignoriert.
 - **Kurze Sperren unter 2 Minuten**, etwa für einen Kaffee, teilen den Eintrag nicht.
 - **Verzögerung:** Die App fragt etwa alle 15 Minuten und beim Öffnen nach. Die Einträge erscheinen also bis zu 15 Minuten später, die Uhrzeiten stimmen trotzdem. Wer es sofort sehen will, tippt auf „Jetzt abrufen“.
+- **Akku:** Im Hintergrund fragt die App nur an Arbeitstagen zwischen 6 und 20 Uhr nach. Am Wochenende, an Feiertagen und an ganzen Urlaubs- oder Krankheitstagen fragt sie nicht nach. Läuft ein Eintrag, den das Notebook gestartet hat, fragt sie trotzdem weiter, damit das Sperren ihn beendet, auch spät abends. Was nachts passiert, holt sie morgens nach. Beim Öffnen der App und über „Jetzt abrufen“ wird immer abgerufen.
 - **Ohne Netz:** Ist der Mac beim Einschlafen schon offline, merkt sich notebook-watch das Ereignis und schickt es nach dem Aufwachen.
-- Gilt an allen Tagen, auch am Wochenende.
 
 Wichtig:
 
